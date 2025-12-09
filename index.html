@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>互動猜謎遊戲</title>
+    <!-- 載入 Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;700&display=swap');
+        body {
+            font-family: 'Noto Sans TC', sans-serif;
+            background-color: #f7f9fb;
+        }
+        .container-card {
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);
+        }
+        /* 自定義按鈕樣式 */
+        .riddle-button {
+            transition: all 0.15s ease-in-out;
+        }
+        .riddle-button:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 6px -1px rgba(59, 130, 246, 0.3);
+        }
+        .riddle-button:active {
+            transform: translateY(0);
+        }
+    </style>
+</head>
+<body class="p-4 md:p-8 min-h-screen flex items-center justify-center">
+
+    <div id="app" class="w-full max-w-lg container-card bg-white p-6 md:p-10 rounded-xl">
+        <h1 class="3xl font-bold text-center text-blue-600 mb-6">猜謎遊戲</h1>
+
+        <!-- 謎題區域 -->
+        <div class="bg-blue-50 p-6 rounded-lg mb-6 border-l-4 border-blue-500">
+            <p class="text-lg font-medium text-gray-700 mb-3">當前謎題:</p>
+            <p id="riddle-text" class="text-2xl font-semibold text-gray-900 leading-relaxed">
+                載入中...
+            </p>
+        </div>
+
+        <!-- 猜謎輸入 -->
+        <div class="space-y-4">
+            <input type="text" id="guess-input" placeholder="請輸入你的答案..."
+                   class="w-full p-3 border-2 border-gray-300 rounded-lg focus:outline-none focus:border-blue-500 text-lg"
+                   onkeydown="if(event.key === 'Enter') checkGuess()">
+
+            <button id="submit-button" onclick="checkGuess()"
+                    class="riddle-button w-full bg-blue-600 text-white font-semibold py-3 rounded-lg hover:bg-blue-700 transition duration-150 ease-in-out">
+                提交答案
+            </button>
+        </div>
+
+        <!-- 結果與提示訊息 -->
+        <div id="message-area" class="mt-6 p-4 rounded-lg text-center font-bold hidden">
+            <!-- 訊息將顯示在這裡 -->
+        </div>
+
+        <!-- 遊戲進度/統計 (可選) -->
+        <div class="mt-8 pt-4 border-t border-gray-200 text-sm text-gray-500 text-center">
+            <p id="progress-text">進度: 0/15</p>
+            <p id="score-text">分數: 0</p>
+        </div>
+    </div>
+
+    <script>
+        // 設定 Firebase 相關的常數和變數為空，因為這個應用程式不需要持久化儲存
+        const __app_id = 'riddle-game-app';
+        const __firebase_config = '{}';
+        const __initial_auth_token = undefined;
+
+        // 猜謎數據庫 - 已擴充謎題數量到 20 個
+        const riddles = [
+            {
+                riddle: "我有城市，但沒有房屋；我有山脈，但沒有樹木；我有水，但沒有魚。我是什麼？",
+                answers: ["地圖", "世界地圖", "地理圖"]
+            },
+            {
+                riddle: "什麼東西越洗越髒？",
+                answers: ["水", "水垢"]
+            },
+            {
+                riddle: "我總是向前走，從不後退，但我沒有腿。我是什麼？",
+                answers: ["時間", "鐘錶", "時鐘"]
+            },
+            {
+                riddle: "早上四條腿，中午兩條腿，晚上三條腿。是什麼？",
+                answers: ["人", "人類"]
+            },
+            {
+                riddle: "什麼東西點燃後，能看到一切，但它自己卻看不到？",
+                answers: ["蠟燭", "燈", "燈泡"]
+            },
+            {
+                riddle: "我會說話，但我沒有嘴巴；我會回答，但我沒有耳朵。我是什麼？",
+                answers: ["電話", "手機"]
+            },
+            {
+                riddle: "什麼東西有頭有尾，沒有身體？",
+                answers: ["硬幣", "錢幣"]
+            },
+            {
+                riddle: "一間房子，只有一個門，沒有窗戶。住著國王和王后。這是什麼？",
+                answers: ["雞蛋", "蛋"]
+            },
+            {
+                riddle: "我總是跟著你，當你說話時我會停止。我是什麼？",
+                answers: ["影子", "倒影"]
+            },
+            {
+                riddle: "什麼東西是圓的，但永遠不會滾動？",
+                answers: ["戒指", "圓圈", "籃球"]
+            },
+            // 新增更多謎題
+            {
+                riddle: "我總是在你面前，但你永遠追不上我。我是什麼？",
+                answers: ["未來", "明天"]
+            },
+            {
+                riddle: "什麼東西有脖子，但沒有頭？",
+                answers: ["瓶子", "衣服"]
+            },
+            {
+                riddle: "你可以用右手抓住什麼，但不能用左手？",
+                answers: ["左手肘"]
+            },
+            {
+                riddle: "什麼東西有腳，但不能走路？",
+                answers: ["桌子", "椅子", "床"]
+            },
+            {
+                riddle: "什麼字母是水？",
+                answers: ["C", "字母C", "海"]
+            },
+            {
+                riddle: "什麼東西越大越看不見？",
+                answers: ["黑暗", "黑夜"]
+            },
+            {
+                riddle: "什麼東西在水中不會濕？",
+                answers: ["影子", "倒影"]
+            },
+            {
+                riddle: "什麼東西打破了，才能使用？",
+                answers: ["雞蛋", "蛋"]
+            },
+            {
+                riddle: "什麼東西有牙齒，但不能吃東西？",
+                answers: ["梳子", "鋸子"]
+            },
+            {
+                riddle: "什麼動物總是帶著自己的家？",
+                answers: ["蝸牛", "烏龜"]
+            },
+        ];
+
+        let currentRiddleIndex = 0;
+        let score = 0;
+        const maxRiddlesPerGame = 15; // 每局遊戲最多顯示的謎題數量增加到 15
+        let totalRiddles = 0; // 實際在遊戲中使用的謎題數量
+
+        const riddleText = document.getElementById('riddle-text');
+        const guessInput = document.getElementById('guess-input');
+        const messageArea = document.getElementById('message-area');
+        const progressText = document.getElementById('progress-text');
+        const scoreText = document.getElementById('score-text');
+        const submitButton = document.getElementById('submit-button');
+
+        // 初始化遊戲狀態
+        function initializeGame() {
+            // 將謎題列表隨機排序，確保每局遊戲中的謎題都是不重複且隨機的
+            riddles.sort(() => Math.random() - 0.5);
+            // 確保遊戲中的謎題數量不超過實際的謎題總數
+            totalRiddles = Math.min(riddles.length, maxRiddlesPerGame);
+            currentRiddleIndex = 0;
+            score = 0;
+            updateProgress();
+            loadRiddle();
+        }
+
+        // 載入當前謎題
+        function loadRiddle() {
+            if (currentRiddleIndex < totalRiddles) {
+                // 由於 riddles 陣列已經被隨機排序，我們只需依序取出前 totalRiddles 個即可保證不重複
+                const riddle = riddles[currentRiddleIndex];
+                riddleText.textContent = riddle.riddle;
+                guessInput.value = '';
+                guessInput.disabled = false;
+                submitButton.disabled = false;
+                submitButton.textContent = '提交答案';
+                messageArea.classList.add('hidden');
+                guessInput.focus();
+            } else {
+                endGame();
+            }
+        }
+
+        // 檢查用戶的猜測
+        function checkGuess() {
+            if (guessInput.disabled) return;
+
+            const userGuess = guessInput.value.trim().toLowerCase();
+            const currentRiddle = riddles[currentRiddleIndex];
+
+            // 標準化答案進行比較
+            const correct = currentRiddle.answers.some(answer => 
+                userGuess === answer.toLowerCase()
+            );
+
+            messageArea.classList.remove('hidden');
+            guessInput.disabled = true;
+            submitButton.disabled = true;
+
+            if (correct) {
+                score++;
+                messageArea.className = 'mt-6 p-4 rounded-lg text-center font-bold bg-green-100 text-green-700';
+                messageArea.textContent = `答對了！答案是 ${currentRiddle.answers[0]}。`;
+                
+                // 短暫延遲後進入下一個謎題
+                setTimeout(() => {
+                    currentRiddleIndex++;
+                    updateProgress();
+                    loadRiddle();
+                }, 1500);
+
+            } else {
+                messageArea.className = 'mt-6 p-4 rounded-lg text-center font-bold bg-red-100 text-red-700';
+                messageArea.textContent = `答錯了。正確答案是 ${currentRiddle.answers[0]}。`;
+                
+                // 短暫延遲後進入下一個謎題
+                setTimeout(() => {
+                    currentRiddleIndex++;
+                    updateProgress();
+                    loadRiddle();
+                }, 3000);
+            }
+        }
+
+        // 更新進度顯示
+        function updateProgress() {
+            progressText.textContent = `進度: ${currentRiddleIndex}/${totalRiddles}`;
+            scoreText.textContent = `分數: ${score}`;
+        }
+
+        // 遊戲結束
+        function endGame() {
+            riddleText.textContent = "遊戲結束！";
+            guessInput.value = '';
+            guessInput.placeholder = '請點擊重新開始';
+            guessInput.disabled = true;
+
+            submitButton.textContent = '重新開始';
+            submitButton.disabled = false;
+            submitButton.onclick = initializeGame;
+
+            messageArea.className = 'mt-6 p-4 rounded-lg text-center font-bold bg-yellow-100 text-yellow-700';
+            messageArea.textContent = `你的最終得分是 ${score}/${totalRiddles}！表現不錯！`;
+            messageArea.classList.remove('hidden');
+        }
+
+        // 頁面載入時啟動遊戲
+        window.onload = initializeGame;
+    </script>
+</body>
+</html>
